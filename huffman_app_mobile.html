@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Compresor/Descompresor Huffman (Texto) — DS2</title>
+  <meta name="description" content="App web de un archivo para comprimir y descomprimir texto con Huffman.">
+  <style>
+    *{box-sizing:border-box} :root{--fg:#0f172a;--muted:#475569;--bg:#f8fafc;--card:#ffffff;--line:#e2e8f0;--btn:#111827;}
+    html,body{height:100%} body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;background:var(--bg);color:var(--fg);line-height:1.5}
+    header{padding:22px 16px;max-width:1100px;margin:0 auto}
+    header h1{margin:0 0 6px 0;font-size:1.6rem}
+    header .sub{margin:0;color:var(--muted)}
+    main{max-width:1100px;margin:0 auto;padding:0 16px 24px;display:grid;gap:14px;grid-template-columns:1fr}
+    .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;box-shadow:0 2px 10px rgba(0,0,0,.04)}
+    .lbl{font-weight:600;display:block;margin-bottom:6px}
+    textarea{width:100%;min-height:160px;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,'Liberation Mono',monospace;border:1px solid var(--line);border-radius:12px;padding:10px}
+    .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:10px 0}
+    .btn{border:1px solid var(--line);background:#fff;color:var(--fg);padding:10px 14px;border-radius:10px;cursor:pointer}
+    .btn.primary{background:var(--btn);color:#fff;border-color:var(--btn)}
+    .btn.warn{background:#b91c1c;color:#fff;border-color:#b91c1c}
+    .out{white-space:pre-wrap;background:#0b1220;color:#e5e7eb;padding:12px;border-radius:12px;min-height:64px;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,'Liberation Mono',monospace}
+    .grid2{display:grid;gap:12px;grid-template-columns:1fr 1fr}
+    @media (max-width:980px){.grid2{grid-template-columns:1fr}}
+    table{width:100%;border-collapse:collapse;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+    th,td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,'Liberation Mono',monospace}
+    th{background:#f1f5f9}
+    details{margin-top:8px}
+    .note{color:var(--muted);font-size:.95rem}
+    .pill{display:inline-block;padding:2px 8px;border:1px solid var(--line);border-radius:999px;background:#fff;margin-left:6px}
+  </style>
+</head>
+<body>
+<header>
+  <h1>Compresor/Descompresor de Texto — Huffman</h1>
+  <p class="sub">Objetivo docente: compresión sin pérdida y verificación de reconstrucción exacta. Estructuras: árbol binario, cola/ordenación, diccionarios y cadenas.</p>
+</header>
+
+<main>
+  <section class="card">
+    <h2>1) Comprimir</h2>
+    <label class="lbl">Texto de entrada</label>
+    <textarea id="txtIn" placeholder="Escribe o pega aquí tu texto…">En un lugar de la Mancha, de cuyo nombre no quiero acordarme…</textarea>
+    <div class="row">
+      <button id="btnComp" class="btn primary">Comprimir</button>
+      <button id="btnClearIn" class="btn">Limpiar</button>
+      <span class="pill" id="statsIn">—</span>
+    </div>
+    <div class="grid2">
+      <div>
+        <h3>Paquete listo para enviar</h3>
+        <textarea id="pkgOut" readonly placeholder="Aquí aparecerá el paquete JSON con la compresión (incluye frecuencias y datos codificados)…"></textarea>
+        <div class="row">
+          <button id="btnCopyPkg" class="btn">Copiar</button>
+          <button id="btnDownloadPkg" class="btn">Descargar (.json)</button>
+        </div>
+      </div>
+      <div>
+        <h3>Métricas de compresión</h3>
+        <div id="metrics" class="out">—</div>
+        <details>
+          <summary>Ver códigos Huffman</summary>
+          <table id="codesTable"><thead><tr><th>símbolo</th><th>freq</th><th>código</th><th>long</th></tr></thead><tbody></tbody></table>
+        </details>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>2) Descomprimir</h2>
+    <label class="lbl">Pega aquí un paquete JSON generado por esta app</label>
+    <textarea id="pkgIn" placeholder='{"algo":"huffman","version":1,"freq":{"a":5,"b":2},"pad":3,"data_b64":"..."}'></textarea>
+    <div class="row">
+      <button id="btnDecomp" class="btn primary">Descomprimir</button>
+      <button id="btnClearPkg" class="btn warn">Limpiar</button>
+    </div>
+    <label class="lbl">Texto reconstruido</label>
+    <textarea id="txtOut" readonly></textarea>
+    <div id="verify" class="out">Para verificar integridad, esta app compara el hash del original (si se comprimió aquí) con el reconstruido.</div>
+  </section>
+
+  <section class="card">
+    <h2>3) ¿Cómo funciona?</h2>
+    <ol>
+      <li>Se cuentan frecuencias de cada símbolo (soporta Unicode).</li>
+      <li>Se construye un <strong>árbol de Huffman</strong> combinando los dos menores repetidamente (ordenación simple, sin librerías).</li>
+      <li>Se recorren las ramas para generar el <strong>código prefijo</strong> símbolo→bits.</li>
+      <li>Se codifica el texto a una secuencia de bits, se empaqueta en bytes y se exporta como <strong>Base64</strong>.</li>
+      <li>El paquete JSON incluye <em>freq</em> (para reconstruir el árbol), <em>pad</em> (bits de relleno del último byte) y <em>data_b64</em> (los bytes comprimidos).</li>
+      <li>La descompresión reconstruye el árbol desde <em>freq</em> y decodifica los bits exactos ignorando el relleno.</li>
+    </ol>
+    <p class="note">Complejidad: construir el árbol O(σ log σ) (σ = símbolos distintos), codificar/decodificar O(n). En total O(n + σ log σ).</p>
+  </section>
+</main>
+
+<script>
+function u8ToB64(u8){
+  let bin = ""; for (let i=0;i<u8.length;i++) bin += String.fromCharCode(u8[i]);
+  return btoa(bin);
+}
+function b64ToU8(b64){
+  const bin = atob(b64); const u8 = new Uint8Array(bin.length);
+  for (let i=0;i<bin.length;i++) u8[i] = bin.charCodeAt(i);
+  return u8;
+}
+async function sha256(text){
+  if (window.crypto?.subtle){
+    const enc = new TextEncoder().encode(text);
+    const h = await crypto.subtle.digest("SHA-256", enc);
+    return Array.from(new Uint8Array(h)).map(b=>b.toString(16).padStart(2,'0')).join('');
+  }
+  return "";
+}
+class Node{
+  constructor(freq, ch=null, left=null, right=null){
+    this.freq=freq; this.ch=ch; this.left=left; this.right=right;
+  }
+}
+function buildFreqMap(str){
+  const map = new Map();
+  for (const ch of Array.from(str)){ map.set(ch, (map.get(ch)||0)+1); }
+  return map;
+}
+function buildHuffmanTree(freqMap){
+  const nodes = [];
+  for (const [ch, f] of freqMap.entries()) nodes.push(new Node(f, ch));
+  if (nodes.length === 1){
+    const only = nodes[0];
+    return new Node(only.freq, null, only, new Node(0, null));
+  }
+  while (nodes.length > 1){
+    nodes.sort((a,b)=>a.freq-b.freq);
+    const a = nodes.shift(), b = nodes.shift();
+    nodes.push(new Node(a.freq+b.freq, null, a, b));
+  }
+  return nodes[0] || null;
+}
+function buildCodes(root){
+  const codes = new Map();
+  function dfs(node, path){
+    if (!node) return;
+    if (node.ch !== null){ codes.set(node.ch, path.length?path:"0"); return; }
+    dfs(node.left, path+"0"); dfs(node.right, path+"1");
+  }
+  dfs(root, ""); return codes;
+}
+function encodeToBits(str, codes){
+  const bits = [];
+  for (const ch of Array.from(str)){
+    const code = codes.get(ch);
+    for (let i=0;i<code.length;i++) bits.push(code[i]==='1'?1:0);
+  }
+  return bits;
+}
+function packBits(bits){
+  const pad = (8 - (bits.length % 8)) % 8;
+  for (let i=0;i<pad;i++) bits.push(0);
+  const bytes = new Uint8Array(bits.length/8);
+  for (let i=0;i<bytes.length;i++){
+    let b=0; for (let j=0;j<8;j++){ b=(b<<1)|bits[i*8+j]; } bytes[i]=b;
+  }
+  return {bytes, pad};
+}
+function unpackBits(bytes, pad){
+  const bits = [];
+  for (let i=0;i<bytes.length;i++){
+    let b = bytes[i];
+    for (let j=7;j>=0;j--) bits.push((b>>j)&1);
+  }
+  if (pad>0) bits.splice(bits.length-pad, pad);
+  return bits;
+}
+function decodeFromBits(bits, root){
+  let out=""; let node=root;
+  for (const bit of bits){
+    node = bit? node.right : node.left;
+    if (node.ch !== null){ out += node.ch; node = root; }
+  }
+  return out;
+}
+function freqMapToObj(m){ const o={}; for (const [k,v] of m) o[k]=v; return o; }
+function objToFreqMap(o){ const m=new Map(); for (const k of Object.keys(o)) m.set(k, o[k]); return m; }
+
+const txtIn = document.getElementById('txtIn');
+const statsIn = document.getElementById('statsIn');
+const pkgOut = document.getElementById('pkgOut');
+const metrics = document.getElementById('metrics');
+const codesTableBody = document.querySelector('#codesTable tbody');
+const pkgIn = document.getElementById('pkgIn');
+const txtOut = document.getElementById('txtOut');
+const verify = document.getElementById('verify');
+
+let lastHash = "";
+function updateStats(){ const chars = Array.from(txtIn.value).length; statsIn.textContent = `símbolos: ${chars}`; }
+updateStats();
+txtIn.addEventListener('input', updateStats);
+
+document.getElementById('btnClearIn').addEventListener('click', ()=>{ txtIn.value=""; updateStats(); });
+document.getElementById('btnCopyPkg').addEventListener('click', ()=>{
+  navigator.clipboard.writeText(pkgOut.value || "").catch(()=>{});
+});
+document.getElementById('btnDownloadPkg').addEventListener('click', ()=>{
+  const data = pkgOut.value || "";
+  const blob = new Blob([data], {type: "application/json"});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a"); a.href = url; a.download = "paquete_huffman.json"; a.click();
+  URL.revokeObjectURL(url);
+});
+document.getElementById('btnClearPkg').addEventListener('click', ()=>{ pkgIn.value=""; txtOut.value=""; verify.textContent=""; });
+
+document.getElementById('btnComp').addEventListener('click', async ()=>{
+  const text = txtIn.value || "";
+  if (!text){ metrics.textContent="Ingrese texto."; return; }
+  const freq = buildFreqMap(text);
+  const tree = buildHuffmanTree(freq);
+  const codes = buildCodes(tree);
+  const bits = encodeToBits(text, codes);
+  const {bytes, pad} = packBits(bits);
+  const b64 = u8ToB64(bytes);
+  const pkg = {algo:"huffman", version:1, freq: freqMapToObj(freq), pad, data_b64:b64};
+  pkgOut.value = JSON.stringify(pkg);
+  const chars = Array.from(text).length;
+  const origBits16 = chars*16;
+  const compBits = bits.length;
+  const ahorro = origBits16>0? ((origBits16 - compBits)/origBits16*100):0;
+  metrics.textContent = `Símbolos: ${chars}
+Bits originales (UTF-16 ref): ${origBits16}
+Bits comprimidos (payload): ${compBits}
+Ahorro aproximado: ${ahorro.toFixed(2)} %
+Padding: ${pad} bits`;
+  codesTableBody.innerHTML = "";
+  const rows = []; for (const [ch,code] of codes){ rows.push([ch, freq.get(ch), code, code.length]); }
+  rows.sort((a,b)=>b[1]-a[1]);
+  for (const r of rows){
+    const tr = document.createElement('tr');
+    const sym = r[0] === " " ? "␠" : r[0].replace(/\n/g,"␤");
+    tr.innerHTML = `<td>${sym}</td><td>${r[1]}</td><td>${r[2]}</td><td>${r[3]}</td>`;
+    codesTableBody.appendChild(tr);
+  }
+  lastHash = await sha256(text);
+  verify.textContent = "Hash SHA-256 del texto original: " + (lastHash||"(no disponible)");
+});
+
+document.getElementById('btnDecomp').addEventListener('click', async ()=>{
+  let pkg;
+  try{ pkg = JSON.parse(pkgIn.value); }
+  catch(e){ txtOut.value="Paquete JSON inválido."; return; }
+  if (pkg.algo!=="huffman"){ txtOut.value="Paquete no soportado."; return; }
+  const freq = objToFreqMap(pkg.freq||{});
+  const tree = buildHuffmanTree(freq);
+  const bytes = b64ToU8(pkg.data_b64||"");
+  const bits = unpackBits(bytes, pkg.pad||0);
+  const text = decodeFromBits(bits, tree);
+  txtOut.value = text;
+  const h = await sha256(text);
+  const ok = (lastHash && h) ? (lastHash===h) : null;
+  verify.textContent = "Hash SHA-256 del texto reconstruido: " + (h||"(no disponible)") + (ok===null? "" : (ok? "\n✅ Integridad verificada (coincide con el original)." : "\n⚠️ El hash no coincide con el original."));
+});
+</script>
+</body>
+</html>
